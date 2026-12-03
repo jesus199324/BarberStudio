@@ -710,7 +710,7 @@ html[data-theme] dialog .pic,html[data-theme] dialog #mainpic{filter:none!import
 .gd-card{all:unset;box-sizing:border-box;display:flex;flex-direction:column;flex:1;cursor:pointer;color:var(--tx);font:inherit}
 .gd-card:focus-visible{outline:2px solid var(--gold,var(--red));outline-offset:-2px}
 .gd-ph{position:relative;display:block;aspect-ratio:4/5;overflow:hidden;background:radial-gradient(circle at 30% 20%,color-mix(in srgb,var(--gold,var(--red)) 22%,transparent),transparent 60%),linear-gradient(160deg,var(--sf),var(--bg))}
-.gd-ph.big{aspect-ratio:16/10;margin-bottom:14px}
+.gd-ph.big{width:min(100%,340px);aspect-ratio:4/5;margin:0 auto 16px;border-radius:var(--r)}
 .gd-mono{position:absolute;inset:0;display:grid;place-items:center;font:600 2.6rem/1 "Playfair Display",Georgia,serif;color:var(--gold,var(--red));opacity:.55;letter-spacing:.04em}
 .gd-ph img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .6s ease}
 .gd-cw:hover .gd-ph img{transform:scale(1.06)}
