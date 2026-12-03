@@ -14,7 +14,7 @@
   /* Sin parpadeos: se decide antes de pintar si corresponde mostrar la introduccion */
   (function () { var r = document.documentElement;
     try { var th = localStorage.getItem('theme'); if (th === 'shelby' || th === 'skate') r.setAttribute('data-theme', th); } catch (e) { /* ok */ }
-    try { if (sessionStorage.getItem('intro') || matchMedia('(prefers-reduced-motion: reduce)').matches || location.hash.indexOf('panel') > -1) r.classList.add('no-intro'); else r.classList.add('intro-on'); }
+    try { if (sessionStorage.getItem('intro') || matchMedia('(prefers-reduced-motion: reduce)').matches || location.hash.indexOf('panel') > -1 || location.hash.indexOf('guia') > -1) r.classList.add('no-intro'); else r.classList.add('intro-on'); }
     catch (e) { r.classList.add('intro-on'); } })();
 </script>
 </head>
@@ -24,6 +24,7 @@
 <noscript>Necesitás activar JavaScript para usar esta página.</noscript>
 <script src="config.js"></script>
 <script src="intro.js"></script>
+<script src="guia-data.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

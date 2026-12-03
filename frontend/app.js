@@ -67,14 +67,18 @@ function header() {
     ...(S.shop && S.shop.aboutBody ? [['acerca', 'Acerca de']] : []),
     ...(S.barbers.length ? [['sobre-mi', S.barbers.length === 1 ? 'Sobre mí' : 'Equipo']] : []), ['reservar', 'Reservas'], ['contacto', 'Contacto']];
   return `<header class="bar"><button class="brand" data-a="go" data-t="inicio" aria-label="Ir al inicio">${esc(S.shop ? S.shop.name : '')}</button><button class="menu-btn" data-a="menu" aria-label="Abrir menú" aria-expanded="false"><i class="mp" aria-hidden="true"><b class="cp"></b><b class="pb"></b><b class="cp"></b></i></button><nav aria-label="Principal">${S.mode === 'public'
-    ? links.map(([t, l]) => `<button class="chip" data-a="go" data-t="${t}">${l}</button>`).join('') + '<a class="chip" href="#/panel">Panel</a>'
+    ? (S.guide
+      ? '<a class="chip" href="#/">Inicio</a><a class="chip" href="#/guia" aria-current="page">Guía</a><button class="chip" data-a="go" data-t="reservar">Reservar</button>'
+      : links.map(([t, l]) => `<button class="chip" data-a="go" data-t="${t}">${l}</button>`).join('') + '<a class="chip" href="#/guia">Guía</a><a class="chip" href="#/panel">Panel</a>')
     : '<a class="chip" href="#/">Ver sitio</a>'}<button class="chip" data-a="theme">Tema: ${TN[th] || 'Auto'}</button></nav></header>`;
 }
 
 function render() {
   S.mode = location.hash.startsWith('#/panel') ? 'panel' : 'public';
-  $('#app').innerHTML = header() + `<main class="${S.mode === 'public' ? 'pub' : ''}">${S.mode === 'public' ? pubHTML() : panelShell()}</main>` + (S.mode === 'public' && S.shop ? footer() : '') + (S.mode === 'public' && S.shop ? fabBar() : '');
-  if (S.mode === 'public' && !S.loading && !S.err) { renderBook(); drawGallery(); drawQz(); reveal(); }
+  S.guide = S.mode === 'public' && location.hash.startsWith('#/guia');
+  $('#app').innerHTML = header() + `<main class="${S.mode === 'public' ? 'pub' : ''}">${S.mode === 'public' ? (S.guide ? guideHTML() : pubHTML()) : panelShell()}</main>` + (S.mode === 'public' && S.shop ? footer() : '') + (S.mode === 'public' && S.shop ? fabBar() : '');
+  if (S.guide) { drawCmp(); reveal(); }
+  else if (S.mode === 'public' && !S.loading && !S.err) { renderBook(); drawGallery(); drawQz(); reveal(); }
   if (S.mode === 'panel') loadPanel();
 }
 
@@ -488,7 +492,12 @@ const A = {
     dopen(`<div class="tm-dlg">${teamPhoto(b, true)}<h2>${esc(b.name)}</h2>${b.specialties ? `<p class="mu">${esc(b.specialties)}</p>` : ''}${b.bio ? `<p class="tm-bio">${esc(b.bio).replace(/\n/g, '<br>')}</p>` : '<p class="mu">Todavía no hay una descripción cargada.</p>'}<div class="row" style="justify-content:center"><button class="btn" data-a="teamgo">Reservar turno</button><button type="button" class="btn ghost" data-a="close">Cerrar</button></div></div>`);
   },
   teamgo() { dclose(); const el = document.getElementById('reservar'); if (el) el.scrollIntoView({ behavior: 'smooth' }); },
-  go(d) { const h = document.querySelector('header.bar'); if (h) h.classList.remove('open'); const el = document.getElementById(d.t); if (el) el.scrollIntoView({ behavior: 'smooth' }); },
+  go(d) {
+    const h = document.querySelector('header.bar'); if (h) h.classList.remove('open');
+    const el = document.getElementById(d.t);
+    if (!el && S.guide) { if (d.t === 'reservar') A.gbook(); else location.hash = '#/'; return; }   // desde la guía vuelve al sitio
+    if (el) el.scrollIntoView({ behavior: 'smooth' });
+  },
   // reserva pública
   svc(d) { B.svc = +d.id; B.barber = null; B.day = null; B.slots = []; B.slot = null; loadDays(); },
   brb(d) { B.barber = +d.id || null; B.day = null; B.slots = []; B.slot = null; loadDays(); },
@@ -775,7 +784,7 @@ function goldTail(t) {   // la ultima palabra del titular va en cursiva dorada (
 function reveal() {   // secciones y elementos aparecen de a poco al hacer scroll
   if (!('IntersectionObserver' in window)) return;
   const secs = [...document.querySelectorAll('main > section')];
-  const items = [...document.querySelectorAll('#app .svc-card, #app #grid > *, #app .exp-list li, #app #sobre-mi .opt, #app .site-foot .fgrid > div')];
+  const items = [...document.querySelectorAll('#app .svc-card, #app #grid > *, #app .exp-list li, #app #sobre-mi .opt, #app .site-foot .fgrid > div, #app .gd-cw, #app .gd-art')];
   secs.forEach(el => el.classList.add('rv'));
   items.forEach(el => { el.classList.add('rv-item'); el.style.setProperty('--d', ([...el.parentElement.children].indexOf(el) % 6) * 90 + 'ms'); });
   const all = [...secs, ...items];
@@ -921,6 +930,72 @@ function navSpy() {   // resalta en el menu la seccion que se esta viendo
 })();
 Object.assign(A, {
   menu() { const h = document.querySelector('header.bar'); const open = h.classList.toggle('open'); const b = h.querySelector('.menu-btn'); if (b) { b.setAttribute('aria-expanded', open); b.setAttribute('aria-label', open ? 'Cerrar menú' : 'Abrir menú'); } }
+});
+
+/* ============ Guía de Cortes y Barbas (#/guia). Contenido en guia-data.js ============ */
+const GS = { cmp: [] };   // cortes marcados para comparar (máximo 2)
+const gdata = () => window.GUIA || { cortes: [], barbas: [], cabello: [], cuidados: [], densidad: null };
+const gfind = (k, id) => (gdata()[k] || []).find(x => x.id === id);
+const gini = n => String(n || '').replace(/[^\p{L}\s]/gu, '').trim().split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+const gimg = (it, big) => `<span class="gd-ph${big ? ' big' : ''}"><span class="gd-mono" aria-hidden="true">${esc(gini(it.name))}</span>${it.img ? `<img src="${esc(it.img)}" alt="${esc(it.name)}" loading="${big ? 'eager' : 'lazy'}" decoding="async" onerror="this.remove()">` : ''}</span>`;
+const gcard = (k, it, withCmp) => `<div class="gd-cw"><button class="gd-card" data-a="gopen" data-k="${k}" data-id="${esc(it.id)}" aria-label="Ver ficha: ${esc(it.name)}">${gimg(it)}<span class="gd-txt"><b>${esc(it.name)}</b><span class="mu">${esc(it.resumen)}</span><span class="gd-more">Ver ficha</span></span></button>${withCmp ? `<button class="gd-cmp" data-a="gcmp" data-id="${esc(it.id)}" aria-pressed="${GS.cmp.includes(it.id)}" aria-label="Comparar ${esc(it.name)}">Comparar</button>` : ''}</div>`;
+
+function guideHTML() {
+  const G = gdata();
+  const sec = (id, title, sub, body) => `<section id="${id}" class="gd-sec"><h2>${title}</h2><p class="mu gd-sub">${sub}</p>${body}</section>`;
+  const dens = G.densidad ? `<div class="gd-dens"><h3>${esc(G.densidad.titulo)}</h3><div class="gd-dgrid">${G.densidad.bloques.map(b => `<div class="gd-art"><b>${esc(b.n)}</b><p>${esc(b.d)}</p></div>`).join('')}</div><p class="mu"><small>${esc(G.densidad.nota)}</small></p></div>` : '';
+  return `<section class="gd-hero"><p class="gd-kick">IKONOSTUDIO · El estilo habla por vos</p><h1>Guía de Cortes <em>y Barbas</em></h1>
+ <p class="gd-lead">Descubrí el corte y el estilo que mejor se adaptan a vos: conocé las opciones, aprendé sobre tu tipo de cabello y encontrá tu próximo look.</p>
+ <div class="gd-tabs" role="navigation" aria-label="Categorías de la guía"><button class="chip" data-a="gsec" data-t="gd-cortes">Cortes de cabello</button><button class="chip" data-a="gsec" data-t="gd-barbas">Estilos de barba</button><button class="chip" data-a="gsec" data-t="gd-cabello">Tipos de cabello</button><button class="chip" data-a="gsec" data-t="gd-cuidados">Cuidados</button></div>
+ <p class="mu gd-note">${esc(G.nota || '')}</p></section>
+ ${sec('gd-cortes', 'Cortes de cabello', 'Tocá un corte para ver su ficha. Marcá hasta dos con “Comparar” para verlos lado a lado.', `<div class="gd-grid">${G.cortes.map(c => gcard('cortes', c, true)).join('')}</div><div id="gd-cmpbar" class="gd-cmpbar" hidden></div>`)}
+ ${sec('gd-barbas', 'Estilos de barba', 'Formas, perfiles y cuidados para cada una.', `<div class="gd-grid">${G.barbas.map(c => gcard('barbas', c)).join('')}</div>`)}
+ ${sec('gd-cabello', 'Tipos de cabello', 'Identificá el tuyo y descubrí cómo trabajarlo.', `<div class="gd-grid gd-grid4">${G.cabello.map(c => gcard('cabello', c)).join('')}</div>${dens}`)}
+ ${sec('gd-cuidados', 'Cuidados y mantenimiento', 'Consejos cortos y prácticos para que tu estilo dure más.', `<div class="gd-arts">${G.cuidados.map(a => `<details class="gd-art"><summary>${esc(a.name)}</summary><ul>${a.pasos.map(p => `<li>${esc(p)}</li>`).join('')}</ul></details>`).join('')}</div>`)}
+ <section class="gd-end"><p>Invertí en tu estilo, verte bien también es actitud.</p><button class="btn" data-a="gbook">Reservá tu turno</button></section>`;
+}
+
+function drawCmp() {
+  const bar = $('#gd-cmpbar'); if (!bar) return;
+  document.querySelectorAll('.gd-cmp').forEach(b => b.setAttribute('aria-pressed', GS.cmp.includes(b.dataset.id)));
+  if (!GS.cmp.length) { bar.hidden = true; bar.innerHTML = ''; return; }
+  const names = GS.cmp.map(id => (gfind('cortes', id) || {}).name).filter(Boolean);
+  bar.hidden = false;
+  bar.innerHTML = `<span>${names.map(esc).join(' · ')}${GS.cmp.length < 2 ? ' <small class="mu">(elegí uno más)</small>' : ''}</span><span class="row"><button class="btn sm" data-a="gcmpgo" ${GS.cmp.length < 2 ? 'disabled' : ''}>Comparar</button><button class="btn sm ghost" data-a="gcmpclr">Limpiar</button></span>`;
+}
+
+function guideDlg(k, it) {
+  const list = (t, a) => `<h3>${t}</h3><ul>${a.map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+  const row = (t, v) => v ? `<div class="gd-row"><dt>${t}</dt><dd>${esc(v)}</dd></div>` : '';
+  let body = '';
+  if (k === 'cortes') body = `<dl>${row('Qué es', it.resumen)}${row('Cómo se hace', it.tecnica)}${row('Cabello recomendado', it.cabello)}${row('Rostros que favorece', it.rostro)}${row('Mantenimiento', it.nivel)}${row('Frecuencia', it.frecuencia)}</dl>${list('Características', it.caracteristicas)}<div class="gd-ask"><b>Qué pedirle al barbero</b><p>${esc(it.pedir)}</p></div>`;
+  else if (k === 'barbas') body = `<p>${esc(it.resumen)}</p><dl>${row('Mantenimiento', it.nivel)}</dl>${list('Perfilado y cuidado', it.cuidado)}`;
+  else body = `<p>${esc(it.resumen)}</p><dl>${row('Cómo trabajarlo', it.como)}${row('Productos que ayudan', it.productos)}${row('Estilos que suelen funcionar', it.estilos)}</dl>`;
+  const want = k === 'cabello' ? '' : `<button class="btn" data-a="gwant" data-k="${k}" data-id="${esc(it.id)}">Quiero este estilo</button>`;
+  dopen(`<div class="gd-dlg">${gimg(it, true)}<h2>${esc(it.name)}</h2>${body}<p class="mu"><small>${esc(gdata().nota || '')}</small></p><div class="row">${want}<button class="btn ghost" data-a="close">Cerrar</button></div></div>`, 'gd');
+}
+
+Object.assign(A, {
+  gopen(d) { const it = gfind(d.k, d.id); if (it) guideDlg(d.k, it); },
+  gsec(d) { const el = document.getElementById(d.t); if (el) el.scrollIntoView({ behavior: 'smooth' }); },
+  gcmp(d) { const i = GS.cmp.indexOf(d.id); if (i >= 0) GS.cmp.splice(i, 1); else { if (GS.cmp.length >= 2) GS.cmp.shift(); GS.cmp.push(d.id); } drawCmp(); },
+  gcmpclr() { GS.cmp = []; drawCmp(); },
+  gcmpgo() {
+    const [a, b] = GS.cmp.map(id => gfind('cortes', id)); if (!a || !b) return;
+    const rows = [['Mantenimiento', 'nivel'], ['Frecuencia', 'frecuencia'], ['Cabello', 'cabello'], ['Rostros', 'rostro'], ['Cómo se hace', 'tecnica'], ['Qué pedir', 'pedir']];
+    dopen(`<div class="gd-dlg"><h2>Comparar cortes</h2><div class="gd-cmpt"><div></div><div>${gimg(a)}<b>${esc(a.name)}</b></div><div>${gimg(b)}<b>${esc(b.name)}</b></div>${rows.map(([t, k]) => `<div class="gd-ct">${t}</div><div>${esc(a[k])}</div><div>${esc(b[k])}</div>`).join('')}</div><div class="row"><button class="btn" data-a="gwant" data-k="cortes" data-id="${esc(a.id)}">Quiero ${esc(a.name)}</button><button class="btn" data-a="gwant" data-k="cortes" data-id="${esc(b.id)}">Quiero ${esc(b.name)}</button><button class="btn ghost" data-a="close">Cerrar</button></div></div>`, 'gd');
+  },
+  gwant(d) {   // lleva a la reserva existente y deja el estilo en Comentarios (sin tocar la lógica de reserva)
+    const it = gfind(d.k, d.id); if (!it) return;
+    const line = 'Estilo que quiero: ' + it.name;
+    const cur = B.f.notes || '';
+    if (!cur.includes(line)) B.f.notes = (cur ? cur + '\n' : '') + line;
+    dclose(); A.gbook(); toast('Elegí servicio, día y hora: te dejamos “' + it.name + '” en los comentarios.');
+  },
+  gbook() {
+    const go = () => { const el = document.getElementById('reservar'); if (el) el.scrollIntoView({ behavior: 'smooth' }); };
+    if (S.guide) { location.hash = '#/'; setTimeout(go, 250); } else go();
+  }
 });
 
 loadPublic();
